@@ -1,0 +1,12 @@
+extends RefCounted
+## Timed blessings. One at a time: a new blessing replaces the old. mods and flags behave like a `buff` ability.
+const ALL := {
+	&"shrine_tide": {"id": &"shrine_tide", "name": "Shrine of the Turning Tide", "text": "It goes out. It comes back. So will you.", "duration": 600, "mods": [{"stat": &"resource_regen", "op": "inc", "value": 0.3}, {"stat": &"resource_gain", "op": "inc", "value": 0.2}], "flags": {}, "color": Color("4fd6b0")},
+	&"shrine_oar": {"id": &"shrine_oar", "name": "Shrine of the Broken Oar", "text": "Left by someone who decided to walk.", "duration": 900, "mods": [{"stat": &"move_speed", "op": "inc", "value": 0.12}, {"stat": &"stamina_regen", "op": "inc", "value": 0.25}], "flags": {}, "color": Color("b08d4c")},
+	&"shrine_teeth": {"id": &"shrine_teeth", "name": "Shrine of Small Teeth", "text": "Every one is a child's. Every one was given.", "duration": 600, "mods": [{"stat": &"crit_chance", "op": "flat", "value": 0.08}, {"stat": &"crit_damage", "op": "flat", "value": 0.15}], "flags": {}, "color": Color("e6dfcf")},
+	&"shrine_anvil": {"id": &"shrine_anvil", "name": "Shrine of the Cold Anvil", "text": "Strike it and nothing rings.", "duration": 600, "mods": [{"stat": &"armor", "op": "inc", "value": 0.25}, {"stat": &"poise", "op": "inc", "value": 0.4}], "flags": {}, "color": Color("8a93a3")},
+	&"shrine_magpie": {"id": &"shrine_magpie", "name": "Shrine of the Magpie", "text": "Buttons, rings, one glass eye.", "duration": 900, "mods": [{"stat": &"loot_rarity", "op": "inc", "value": 0.3}, {"stat": &"gold_find", "op": "inc", "value": 0.3}], "flags": {}, "color": Color("7f8fd0")},
+	&"shrine_candle": {"id": &"shrine_candle", "name": "Shrine of the Last Candle", "text": "It has been the last one for a long time.", "duration": 480, "mods": [{"stat": &"damage", "op": "inc", "value": 0.12}], "flags": {&"kill_explode": 0.5}, "color": Color("e08a3c")},
+	&"shrine_well": {"id": &"shrine_well", "name": "Shrine of the Listening Well", "text": "Say nothing. It prefers that.", "duration": 600, "mods": [{"stat": &"health_regen", "op": "flat", "value": 4}, {"stat": &"flask_power", "op": "inc", "value": 0.25}], "flags": {}, "color": Color("5aa0c8")},
+	&"shrine_student": {"id": &"shrine_student", "name": "Shrine of the Unfinished Page", "text": "The last line stops halfway through a", "duration": 900, "mods": [{"stat": &"xp_gain", "op": "inc", "value": 0.15}], "flags": {}, "color": Color("c9b6ea")},
+}

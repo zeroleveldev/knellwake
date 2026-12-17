@@ -1,0 +1,50 @@
+name: Build and deploy to GitHub Pages
+on:
+  push: { branches: [main] }
+  workflow_dispatch:
+permissions: { contents: read }
+concurrency: { group: pages, cancel-in-progress: true }
+env:
+  GODOT: 4.7.2
+jobs:
+  build:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/cache@v4
+        id: godot
+        with:
+          path: |
+            ~/godot
+            ~/.local/share/godot/export_templates
+          key: godot-${{ env.GODOT }}-web
+      - if: steps.godot.outputs.cache-hit != 'true'
+        run: |
+          base=https://github.com/godotengine/godot/releases/download/${GODOT}-stable
+          mkdir -p ~/godot ~/.local/share/godot/export_templates/${GODOT}.stable dl && cd dl
+          curl -fsSLO $base/Godot_v${GODOT}-stable_linux.x86_64.zip
+          curl -fsSLO $base/Godot_v${GODOT}-stable_export_templates.tpz
+          curl -fsSLO $base/SHA512-SUMS.txt
+          sha512sum --check --ignore-missing SHA512-SUMS.txt
+          unzip -q Godot_v${GODOT}-stable_linux.x86_64.zip && mv Godot_v${GODOT}-stable_linux.x86_64 ~/godot/godot
+          unzip -qj Godot_v${GODOT}-stable_export_templates.tpz 'templates/web_nothreads_*' templates/version.txt -d ~/.local/share/godot/export_templates/${GODOT}.stable
+          cd .. && rm -rf dl
+      - run: echo "$HOME/godot" >> "$GITHUB_PATH"
+      - run: tools/test.sh
+      - run: tools/export_web.sh
+      - name: Browser smoke test
+        run: |
+          (cd tools/web && npm ci --no-audit --no-fund)
+          CHROME=$(command -v google-chrome) node tools/web/smoke.mjs
+      - uses: actions/upload-pages-artifact@v3
+        with: { path: build/web }
+  deploy:
+    if: github.ref == 'refs/heads/main'
+    needs: build
+    runs-on: ubuntu-24.04
+    permissions: { pages: write, id-token: write }
+    environment: { name: github-pages, url: "${{ steps.d.outputs.page_url }}" }
+    steps:
+      - uses: actions/deploy-pages@v4
+        id: d

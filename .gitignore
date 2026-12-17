@@ -1,0 +1,8 @@
+.godot/
+build/
+node_modules/
+*.blend1
+__pycache__/
+/shots/
+*.tmp
+.claude/worktrees/

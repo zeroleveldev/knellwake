@@ -1,0 +1,17 @@
+[gd_scene load_steps=3 format=3]
+
+[ext_resource type="Script" path="res://actors/enemies/enemy.gd" id="1"]
+[ext_resource type="Script" path="res://core/combatant.gd" id="2"]
+
+[node name="Enemy" type="CharacterBody3D"]
+collision_layer = 4
+collision_mask = 35
+floor_max_angle = 0.9
+floor_snap_length = 0.5
+max_slides = 3
+script = ExtResource("1")
+
+[node name="Shape" type="CollisionShape3D" parent="."]
+
+[node name="Combatant" type="Node" parent="."]
+script = ExtResource("2")
