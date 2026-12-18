@@ -16,15 +16,22 @@ if (!/^https?:/.test(target)) {
   await new Promise(r => server.listen(0, '127.0.0.1', r));
   target = `http://127.0.0.1:${server.address().port}/`;
 }
-const browser = await chromium.launch({ executablePath: process.env.CHROME || '/opt/brave.com/brave/brave', args: ['--no-first-run', ...(args.includes('--gpu') ? ['--use-angle=gl-egl', '--ignore-gpu-blocklist'] : ['--use-angle=swiftshader', '--enable-unsafe-swiftshader'])] });
+const browser = await chromium.launch({ executablePath: process.env.CHROME || '/opt/brave.com/brave/brave', args: ['--no-first-run', '--js-flags=--expose-gc', ...(args.includes('--gpu') ? ['--use-angle=gl-egl', '--ignore-gpu-blocklist'] : ['--use-angle=swiftshader', '--enable-unsafe-swiftshader'])] });
 const mobile = args.includes('--mobile');
 const ctx = await browser.newContext(mobile ? { ...devices['Pixel 7 landscape'] } : { viewport: { width: 1280, height: 720 } });
 const page = await ctx.newPage();
+// audioProbe: count Web Audio sources Godot starts, to prove sound plays without needing ears.
+await page.addInitScript(() => { window.__audio = { started: 0, decoded: 0, states: [] };
+  const C = window.AudioContext; if (!C) return;
+  const start = AudioBufferSourceNode.prototype.start; AudioBufferSourceNode.prototype.start = function (...a) { window.__audio.started++; return start.apply(this, a); };
+  const dec = C.prototype.decodeAudioData; C.prototype.decodeAudioData = function (...a) { window.__audio.decoded++; return dec.apply(this, a); };
+  const res = C.prototype.resume; C.prototype.resume = function (...a) { window.__audio.states.push('resume'); return res.apply(this, a); }; });
 const errors = [], log = [];
 page.on('console', m => { log.push(m.text()); if (m.type() === 'error') errors.push(m.text()); });
 page.on('pageerror', e => errors.push(String(e)));
 const t0 = Date.now();
-await page.goto(target);
+await page.goto(target + (args.includes('--soak') ? '?soak' + (args.includes('--nosfx') ? '&nosfx' : '') : ''));
+const soak = Number(opt('--soak-seconds', 0));
 let booted = false;
 for (let i = 0; i < 240 && !booted; i++) { booted = log.some(l => l.startsWith('state ')); await page.waitForTimeout(250); }
 const boot = (Date.now() - t0) / 1000;
@@ -65,6 +72,8 @@ if (play) {
   console.log('frames', await page.evaluate(() => new Promise(r => { const t = []; let last = performance.now(); const s = last; const f = now => { t.push(now - last); last = now; now - s < 12000 ? requestAnimationFrame(f) : (t.sort((a, b) => a - b), r(JSON.stringify({ fps: +(1000 * t.length / (last - s)).toFixed(1), p95_ms: +t[Math.floor(t.length * .95)].toFixed(1), worst_ms: +t.at(-1).toFixed(1) }))); }; requestAnimationFrame(f); })));
   if (!mobile) await page.keyboard.up('w');
 }
+if (soak) { for (let i = 0; i < soak; i += 10) { await page.waitForTimeout(10000); const m = await page.evaluate(() => (window.gc && gc(), performance.memory) ? Math.round(performance.memory.usedJSHeapSize / 1048576) : -1); console.log('js heap MB', m, log.filter(l => l.startsWith('soak leg')).at(-1) || ''); } }
+if (play) console.log('audio', JSON.stringify(await page.evaluate(() => window.__audio)));
 const shot = opt('--shot'); if (shot) await page.screenshot({ path: shot });
 console.log(JSON.stringify({ target, mobile, booted, boot_seconds: boot, errors, log: log.slice(-15) }, null, 1));
 await browser.close(); server?.close();

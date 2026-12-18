@@ -1,93 +1,103 @@
 extends Control
-## Title screen: continue, new game, slots, import.
+## Title screen: continue, new game, saved worlds, settings. New Game stays at 57% of the height, where tools/web/smoke.mjs clicks.
 
+const WIDTH := 320.0
 var _panel: VBoxContainer
+var _art := TitleArt.new()
 
 
 func _ready() -> void:
 	theme = UiStyle.theme()
 	set_anchors_and_offsets_preset(PRESET_FULL_RECT)
 	Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
-	var bg := TextureRect.new()
-	var g := Gradient.new()
-	g.colors = PackedColorArray([Color("0a0c12"), Color("16272b"), Color("07080b")])
-	g.offsets = PackedFloat32Array([0.0, 0.62, 1.0])
-	var tex := GradientTexture2D.new()
-	tex.gradient = g
-	tex.fill_to = Vector2(0, 1)
-	bg.texture = tex
-	bg.set_anchors_and_offsets_preset(PRESET_FULL_RECT)
-	add_child(bg)
-	var centre := CenterContainer.new()
-	centre.set_anchors_and_offsets_preset(PRESET_FULL_RECT)
-	add_child(centre)
-	_panel = VBoxContainer.new()
-	_panel.add_theme_constant_override(&"separation", 10)
-	centre.add_child(_panel)
+	_art.set_anchors_and_offsets_preset(PRESET_FULL_RECT)
+	add_child(_art)
+	_panel = UiStyle.column(8)
+	add_child(_panel)
+	resized.connect(_home)
 	_home()
 
 
-func _clear() -> void:
-	for c in _panel.get_children():
-		_panel.remove_child(c)
-		c.queue_free()
-
-
-func _centred(text: String, size: int, color := UiStyle.BONE) -> void:
-	var l := UiStyle.label(text, size, color)
-	l.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	_panel.add_child(l)
+func _ui() -> GameUi:
+	return get_tree().root.find_children("*", "GameUi", true, false).front() as GameUi
 
 
 func _home() -> void:
-	_clear()
-	_centred("KNELLWAKE", 76)
-	_centred("The bell will not let you rest.", 20, UiStyle.VERDIGRIS)
-	_panel.add_child(Control.new())
+	UiStyle.clear(_panel)
+	_art.words = true
 	var latest := -1
 	var when := -1
+	var who := {}
 	for i in Saves.SLOTS:
 		if Saves.has_slot(i):
-			var at := int(Saves.read(i).get("saved_at", 0))
-			if at > when:
-				when = at
+			var d := Saves.read(i)
+			if int(d.get("saved_at", 0)) > when:
+				when = int(d.get("saved_at", 0))
 				latest = i
-	if latest >= 0:
-		_panel.add_child(UiStyle.button("Continue", func() -> void: _load(latest), 340))
-	var fresh := UiStyle.button("New Game", func() -> void: Game.set_state(Game.State.CREATING), 340)
+				who = d.get("character", {})
+	var first := 0
+	if latest >= 0 and not who.is_empty():
+		first = 1
+		_panel.add_child(UiStyle.button("Continue as %s, level %d" % [who.name, who.level], load_slot.bind(latest), WIDTH))
+	var fresh := UiStyle.button("New Game", func() -> void: Game.set_state(Game.State.CREATING), WIDTH)
 	fresh.disabled = Saves.first_free() < 0
 	_panel.add_child(fresh)
-	_panel.add_child(UiStyle.button("Saved Worlds", _slots, 340))
+	_panel.add_child(UiStyle.button("Saved Worlds", _slots, WIDTH))
+	_panel.add_child(UiStyle.button("Settings", func() -> void:
+		if _ui():
+			_ui().open(&"settings"), WIDTH))
+	var line := UiStyle.TOUCH + 8.0
+	_panel.set_anchors_and_offsets_preset(PRESET_TOP_LEFT)
+	_panel.position = Vector2((size.x - WIDTH) * 0.5, size.y * 0.571 - UiStyle.TOUCH * 0.5 - first * line)
+	_panel.size = Vector2(WIDTH, 0)
 
 
-func _load(slot: int) -> void:
+func load_slot(slot: int) -> void:
 	if not Game.load_game(slot):
 		Events.toast.emit("That save could not be read.", &"bad")
 
 
 func _slots() -> void:
-	_clear()
-	_centred("Saved Worlds", 34)
+	UiStyle.clear(_panel)
+	_art.words = false
+	var w := minf(760.0, size.x - 60.0)
+	_panel.position = Vector2((size.x - w) * 0.5, UiStyle.pick(70, 10))
+	_panel.size = Vector2(w, size.y - UiStyle.pick(140, 20))
+	_panel.add_child(UiStyle.heading("Saved Worlds", int(UiStyle.pick(34, 24))))
+	var rows := UiStyle.column(6)
+	_panel.add_child(UiStyle.scroll(rows))
 	for i in Saves.SLOTS:
-		var row := HBoxContainer.new()
-		_panel.add_child(row)
+		var row := UiStyle.row(6)
+		rows.add_child(row)
 		var d := Saves.read(i) if Saves.has_slot(i) else {}
+		var e := ListEntry.new()
+		row.add_child(e)
 		if d.is_empty():
-			var empty := UiStyle.button("Slot %d   empty" % [i + 1], func() -> void: pass, 420)
-			empty.disabled = true
-			row.add_child(empty)
-			if OS.has_feature("web"):
-				row.add_child(UiStyle.button("Import", SaveTransfer.pick.bind(i, _slots)))
+			e.line = "Empty" if not Saves.has_slot(i) else "Unreadable save"
+			e.disabled = true
+			if OS.has_feature("web") and not Saves.has_slot(i):
+				row.add_child(UiStyle.button("Import", SaveTransfer.pick.bind(i, _slots), 92))
 			continue
 		var c: Dictionary = d.character
-		row.add_child(UiStyle.button("%s   level %d %s" % [c.name, c.level, DB.cls(StringName(c.cls)).get("name", "")], _load.bind(i), 420))
-		row.add_child(UiStyle.button("Export", SaveTransfer.download.bind(i)))
-		var del := UiStyle.button("Delete", func() -> void: pass)
-		del.pressed.connect(func() -> void:
-			if del.text == "Delete":
-				del.text = "Sure?"
-			else:
+		var cls := DB.cls(StringName(c.cls))
+		e.line = "%s" % c.name
+		e.small = "Level %d %s %s" % [int(c.level), DB.race(StringName(c.race)).get("name", ""), cls.get("name", "")]
+		e.right = _ago(int(d.get("saved_at", 0)))
+		e.right_color = UiStyle.DIM
+		e.action = load_slot.bind(i)
+		e.paint = func(on: CanvasItem, r: Rect2) -> void: AbilityText.paint(on, r, DB.ability(StringName(cls.abilities[0])))
+		row.add_child(UiStyle.button("Export", SaveTransfer.download.bind(i), 92))
+		row.add_child(UiStyle.button("Delete", func() -> void:
+			_ui().confirm("Delete %s?" % c.name, "This world and everything in it will be gone. This cannot be undone.", "Delete", func() -> void:
 				Saves.delete(i)
-				_slots())
-		row.add_child(del)
-	_panel.add_child(UiStyle.button("Back", _home, 340))
+				_slots()), 92))
+	_panel.add_child(UiStyle.button("Back", _home, 160))
+
+
+static func _ago(at: int) -> String:
+	var s := int(Time.get_unix_time_from_system()) - at
+	if at <= 0:
+		return ""
+	if s < 3600:
+		return "%d min ago" % maxi(1, s / 60)
+	return "%d h ago" % (s / 3600) if s < 86400 else "%d days ago" % (s / 86400)

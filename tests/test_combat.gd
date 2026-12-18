@@ -288,6 +288,9 @@ func _streamed_world() -> void:
 	p.read_hardware = false
 	p.auto_respawn = false
 	await _secs(1.0)
+	var harm: Array[String] = []
+	p.combatant.hurt.connect(func(i: DamageInfo, amount: float) -> void:
+		harm.append("%.0f %s %s from %s at %s" % [amount, i.type, i.tags, i.source.name if is_instance_valid(i.source) else "-", p.global_position.round()]))
 	t.ok(p.is_on_floor(), "standing on streamed ground")
 	var lost := 0
 	for leg in 8:
@@ -301,7 +304,7 @@ func _streamed_world() -> void:
 			lost += 1 if p.global_position.y < under - 1.0 else 0
 		p.input.move = Vector2.ZERO
 	t.eq(lost, 0, "never sinks below the terrain")
-	t.eq(_lost(p), 0.0, "running across country is harmless")
+	t.eq(_lost(p), 0.0, "running across country is harmless (%s)" % ", ".join(harm))
 	await w.travel_to(w.spawn_position())
 	await _secs(0.5)
 	var reached := 0
@@ -1205,8 +1208,41 @@ func _all_data() -> void:
 		var e := Enemy.spawn(id, 5, Vector3(0, 0, -3.0), {"parent": stage, "facing": PI})
 		e.alert(p.combatant, false)
 		var acted := await _until(func() -> bool: return e.state == Enemy.State.ATTACK, 9.0)
-		t.ok(acted or e.row.get("attacks", []).is_empty() or e._ai == "flee" or e.row.get("companion", false), "%s attacks" % id)
+		t.ok(acted or e.row.get("attacks", []).is_empty() or e._ai == "flee" or e.row.get("companion", false), "%s attacks (%s)" % [id, _why(e)])
 		await _secs(0.5)
+	await _every_foe_lands_a_blow()
+
+
+## What an enemy that did not act was doing, so a failure explains itself.
+func _why(e: Enemy) -> String:
+	var gap := e.flat_distance(p) - e.radius - HitQuery.radius_of(p)
+	return "state %d, lod %d, gap %.2f, seen %s, retreat %.2f, token %s, cooldowns %s, at %s" % [e.state, e.lod, gap,
+		HitQuery.clear(e.combatant, HitQuery.center_of(e), HitQuery.center_of(p)), e._retreat, dir._grants.has(e.get_instance_id()), e._cd, e.global_position]
+
+
+## Big bodies and bosses alike close the distance and connect: from 6 m every fighter lands a real blow within 15 s of game time.
+func _every_foe_lands_a_blow() -> void:
+	var hits := [0]
+	var count := func(_i: DamageInfo, _a: float) -> float:
+		hits[0] += 1
+		return 0.0
+	for id: StringName in db.Enemies.ALL:
+		var row: Dictionary = db.enemy(id)
+		if row.get("attacks", []).is_empty() or row.get("companion", false) or String(row.get("ai", "")) in ["flee", "post"]:
+			continue
+		await _reset()
+		var old: Callable = p.combatant.damage_filter
+		p.combatant.damage_filter = count
+		hits[0] = 0
+		var e := Enemy.spawn(id, 5, Vector3(0, 0, -6.0), {"parent": stage, "facing": PI})
+		e.alert(p.combatant, false)
+		for k in 900:
+			if hits[0] > 0:
+				break
+			p.combatant.health = p.combatant.max_health()
+			await tree.physics_frame
+		t.ok(hits[0] > 0, "%s (scale %.1f) reaches and hits the player (%s)" % [id, float(row.get("scale", 1.0)), _why(e)])
+		p.combatant.damage_filter = old
 
 
 func _performance() -> void:

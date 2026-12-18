@@ -750,7 +750,8 @@ func _usable(a: Dictionary, dist: float) -> bool:
 		least = 0.0
 	if a.kind == "heal":
 		return _someone_hurt(float(a.get("radius", 8.0)))
-	return dist >= least or _attacks.size() == 1
+	# dist is the gap between bodies: big bodies pressed against the target read slightly below zero.
+	return least <= 0.0 or dist >= least or _attacks.size() == 1
 
 
 func _someone_hurt(reach: float) -> bool:

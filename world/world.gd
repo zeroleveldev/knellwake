@@ -66,6 +66,8 @@ func _enter() -> void:
 		pop.world = self
 		add_child(pop)
 	Game.set_state(Game.State.PLAYING)
+	if OS.has_feature("web") and preload("res://core/dev_soak.gd").wanted():
+		add_child(preload("res://core/dev_soak.gd").new())
 
 
 func _build_bells() -> void:

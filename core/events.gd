@@ -33,6 +33,7 @@ signal event_started(id: StringName, title: String, position: Vector3)
 signal event_finished(id: StringName, success: bool)
 signal dungeon_entered(id: String)
 signal dungeon_completed(id: String)
+signal dungeon_left(id: String) ## back in the open world, cleared or not
 signal waybell_rung(id: String)
 signal mounted_changed(mounted: bool)
 

@@ -28,7 +28,8 @@ def clad(shirt=(1.12, 1.08, 1.0), pants=(.50, .46, .42), wraps=(.82, .76, .66), 
 def on_torso(S, pts, g=.002): return [S.torso_ring(z, g, angles=[a])[0] for a, z in pts]
 def on_arm(S, sd, pts, g=.002): return [S.arm_ring(sd, d, *S.arm_r(d), grow=g, angles=[a if sd == "R" else 180 - a])[0] for a, d in pts]
 def on_leg(S, sd, pts, g=.002): return [S.leg_ring(sd, z, g, angles=[a])[0] for a, z in pts]
-def vein(b, P, r=.0045, w=None, mat="glow", col=1.): b.use(mat, col); b.tube(P, [r * .6] + [r] * (len(P) - 2) + [r * .4], 4, w, off=45)
+VSEG = 4
+def vein(b, P, r=.0045, w=None, mat="glow", col=1.): b.use(mat, col); b.tube(P, [r * .6] + [r] * (len(P) - 2) + [r * .4], VSEG, w, off=45)
 def fin(b, root, tips, w, mat="accent", c0=1., th=.004, sag=.25):
     """membrane between a root polyline and ray tips, with raised rays"""
     root, tips = np.asarray(root, float), np.asarray(tips, float); n = len(root); b.use(mat, c0); N = np.cross(root[-1] - root[0], tips.mean(0) - root.mean(0)); N = norm(N)
@@ -122,23 +123,23 @@ def fenn():
         for i in (2, 3, 4, 5):
             for j in (0, 1, 2, 3, n-1, n-2, n-3): h.S[R[i][j]] = h.S[R[i][j]] * [1.12, 1.10, .95]
         for k in (-1, 1): h.use("skin", .30); h.rock(H.p(k * .010, .126, .080), np.eye(3), (.006, .006, .006), 1, "Head", seg=4, rings=1, jit=0); h.use("skin", .92); h.tube([H.p(k * .030, .100, .150), H.p(k * .052, .094, .158), H.p(k * .074, .066, .146)], [.008, .013, .006], 5, "Head")
-    side = lambda b, H, s=1.: [fin(b, [H.p(k * .080, .0, .14), H.p(k * .084, -.015, .11), H.p(k * .082, -.02, .08), H.p(k * .075, -.015, .05)], [H.p(k * (.08 + .075 * s), -.06 * s, .22), H.p(k * (.08 + .100 * s), -.085 * s, .13), H.p(k * (.08 + .080 * s), -.085 * s, .055), H.p(k * (.08 + .035 * s), -.055 * s, .0)], "Head") for k in (-1, 1)]
-    def crest(b, H, hts, w=None): a = np.linspace(.75, 3.0, len(hts)); ro = [H.p(0, .088 * np.cos(x) - .006, .13 + .095 * np.sin(x)) for x in a]; fin(b, ro, [H.p(0, .088 * np.cos(x) - .006 + l * np.cos(x + .45), .13 + .095 * np.sin(x) + l * np.sin(x + .45)) for x, l in zip(a, hts)], "Head")
+    side = lambda b, H, s=1., mat="hair": [fin(b, [H.p(k * .080, .0, .14), H.p(k * .084, -.015, .11), H.p(k * .082, -.02, .08), H.p(k * .075, -.015, .05)], [H.p(k * (.08 + .075 * s), -.06 * s, .22), H.p(k * (.08 + .100 * s), -.085 * s, .13), H.p(k * (.08 + .080 * s), -.085 * s, .055), H.p(k * (.08 + .035 * s), -.055 * s, .0)], "Head", mat) for k in (-1, 1)]
+    def crest(b, H, hts, w=None, mat="hair"): a = np.linspace(.75, 3.0, len(hts)); ro = [H.p(0, .088 * np.cos(x) - .006, .13 + .095 * np.sin(x)) for x in a]; fin(b, ro, [H.p(0, .088 * np.cos(x) - .006 + l * np.cos(x + .45), .13 + .095 * np.sin(x) + l * np.sin(x + .45)) for x, l in zip(a, hts)], "Head", mat)
     def hair(H):
         out = []
         b = MB(); side(b, H); crest(b, H, (.03, .08, .12, .13, .11, .07, .03)); out.append(b)
         b = MB(); side(b, H, 1.35); crest(b, H, (.015, .03, .035, .03, .02)); out.append(b)
         b = MB(); side(b, H, .7)
         for k in (-1, 1):
-            for x, y, z, l, r_ in ((.02, -.06, .20, .24, .020), (.05, -.06, .17, .22, .018), (.070, -.04, .13, .20, .017)): b.use("accent", 1.); p = bez(H.p(k * x, y, z), H.p(k * x * 1.6, y - .08, z + .02), H.p(k * x * 1.5, y - .09, z - l * .6), H.p(k * x * 1.3, y - .06, z - l), n=6); b.tube(p, [r_, r_, r_ * .85, r_ * .7, r_ * .5, .002], 5, w_hair(H), tip=True)
-            b.use("accent", .9); b.tube(bez(H.p(k * .045, .118, .052), H.p(k * .08, .14, .03), H.p(k * .075, .12, -.05), n=5), [.006, .005, .004, .003, .001], 4, "Head", tip=True)
+            for x, y, z, l, r_ in ((.02, -.06, .20, .24, .020), (.05, -.06, .17, .22, .018), (.070, -.04, .13, .20, .017)): b.use("hair", 1.); p = bez(H.p(k * x, y, z), H.p(k * x * 1.6, y - .08, z + .02), H.p(k * x * 1.5, y - .09, z - l * .6), H.p(k * x * 1.3, y - .06, z - l), n=6); b.tube(p, [r_, r_, r_ * .85, r_ * .7, r_ * .5, .002], 5, w_hair(H), tip=True)
+            b.use("hair", .9); b.tube(bez(H.p(k * .045, .118, .052), H.p(k * .08, .14, .03), H.p(k * .075, .12, -.05), n=5), [.006, .005, .004, .003, .001], 4, "Head", tip=True)
         out.append(b); return out
     def style(r, z):
         if r == "torso": return ("cloth", (.62, .58, .48)) if z < 1.02 else ("accent", .5) if z < 1.06 else ("skin", (1.05, 1.06, .96))
         if r == "leg": return ("cloth", (.62, .58, .48)) if z > .50 else ("skin", .95)
         if r == "foot": return "skin", .85
         return "skin", .95
-    return S, H, style, {"skin": dict(color="#6f9a86", rough=.55), "hair": dict(color="#3f6a6a"), "cloth": dict(color="#80785c"), "accent": dict(color="#c9803f", rough=.6), "glow": dict(color="#e8c65a", emit="#d9a836", strength=.5)}, {"ear": None, "hair": hair, "body": extra, "head": hx, "head_kw": dict(iris=(1., .9, .6), brows=False)}
+    return S, H, style, {"skin": dict(color="#6f9a86", rough=.55), "hair": dict(color="#c9803f", rough=.6), "cloth": dict(color="#80785c"), "accent": dict(color="#c9803f", rough=.6), "glow": dict(color="#e8c65a", emit="#d9a836", strength=.5)}, {"ear": None, "hair": hair, "body": extra, "head": hx, "head_kw": dict(iris=(1., .9, .6), brows=False)}
 
 # ---- ashkin: horned, lean, ember veins ---------------------------------------------------------------------------------
 def ashkin():

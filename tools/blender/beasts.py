@@ -2,7 +2,7 @@
 import sys, os; sys.path.insert(0, os.path.dirname(__file__))
 from kw.quadclips import *
 I3 = np.eye(3)
-def hx(h): return np.array([int(h.lstrip("#")[i:i+2], 16) / 255 for i in (0, 2, 4)])
+def hx(h, sat=1.): c = np.array([int(h.lstrip("#")[i:i+2], 16) / 255 for i in (0, 2, 4)]); g = c @ v(.3, .59, .11); return g + (c - g) * sat
 DEFS = lambda glow="#4fd6b0", strength=1.2, rough=.85: {"skin": dict(color="#ffffff", rough=rough), "glow": dict(color=glow, emit=glow, strength=strength)}
 def shade(b, v0, f, v1=None):
     for i in range(v0, v1 or len(b.V)): b.S[i] = b.S[i] * f(b.V[i])
@@ -37,7 +37,7 @@ def eyes(b, hf, x, f, u, r, col=1., mat="glow", w="Head", slit=1.):
 # ---- canines ------------------------------------------------------------------------------------------------------
 def canine(name, pal, big=1., mane=1., gaunt=1., frost=False, ember=False, st=None, glow="#ffcf5a", strength=1.1, gain=1.45):
     q = Quad(L=.80 * big, hip=.66 * big, sho=.70 * big, wf=.105 * big, wh=.095 * big, neck=(.20 * big, 24), head=.31 * big, hang=-12, tail=(.50 * big, -42)); W, WL, WT = quad_weights(q); b = MB(); B = big; y0, y1 = -q.L / 2, q.L / 2
-    c1, c2, c3, c4 = [np.clip(hx(c) * gain, 0, .95) for c in pal]   # back, flank, belly, dark
+    c1, c2, c3, c4 = [np.clip(hx(c, sat) * gain, 0, .95) for c in pal]   # back, flank, belly, dark
     b.use("skin", 1.); H, Sh = q.hip, q.sho; nb, hd = q.nb, q.hd; g = gaunt
     rows = [(y0 - .13*B, H + .01*B, .045*B, .05*B, .06*B, 0), (y0 - .07*B, H, .090*B, .075*B, .11*B, 0), (y0 + .06*B, H - .01*B, .105*B, .085*B, .155*B, 0), (-.10*B, (H+Sh)/2 - .01*B, .092*B*g, .085*B, .135*B*g, 0), (.07*B, Sh - .03*B, .108*B, .085*B, .170*B, 0), (y1 - .08*B, Sh - .03*B, .138*B, .115*B, .235*B, 4), (y1 + .04*B, Sh + .0*B, .118*B, .125*B, .20*B, 18), (*lerp(nb, hd, .45)[1:], .098*B, .105*B, .125*B, 32), (*lerp(nb, hd, .92)[1:], .078*B, .078*B, .085*B, 22)]
     spine_loft(b, rows, W, 12)
@@ -100,8 +100,9 @@ def spitter():
     c = clips(q, dict(kind="toad", walk=(1.1, 1.0), run=(4.2, .62), gallop=BOUND, rst=.34, flex=10, rock=12, wag=0, breath=1.0, jaw=42, howl="roar", hits=(.55, .75, .65), girth=1.2, spit=True, base=dict(nk=v(0, 0, 0), hd=v(0, -6, 0), c=v(0, 0, -.03)), gg=dict(), pant=2)); export_creature("enemies", "spitter", q.rig, {"body": b}, DEFS("#d8e85a", .9, .68), c, q.solve, 4000, sharp=40.)
 
 # ---- mounts -------------------------------------------------------------------------------------------------------
-def mount(name, q, st, pal, trunk, fr, hr, deco, mats=None, hoof="#2c2522", claws=None, colp=.6, budget=6000, saddle=True, tailr=None, lean_col=None, head_rows=None, jaw_rows=None, ears=None, snout=None, eye=None, paw=1., gain=1.25, legmat="skin", ao=.5):
-    W, WL, WT = quad_weights(q); b = MB(); c1, c2, c3, c4 = [np.clip(hx(c) * gain, 0, .97) for c in pal]; H = q.hip
+def mount(name, q, st, pal, trunk, fr, hr, deco, mats=None, hoof="#2c2522", claws=None, colp=.6, budget=6000, saddle=True, tailr=None, lean_col=None, head_rows=None, jaw_rows=None, ears=None, snout=None, eye=None, paw=1., gain=1.25, legmat="skin", ao=.5, sat=.68, folder="mounts", wild=False):
+    """wild: an unsaddled animal with the full creature action set (attacks, hit, death, howl) instead of the riding set"""
+    W, WL, WT = quad_weights(q); b = MB(); c1, c2, c3, c4 = [np.clip(hx(c, sat) * gain, 0, .97) for c in pal]; H = q.hip
     b.use("skin", 1.); spine_loft(b, trunk, W, 14); lo, hi = min(r_[1] - r_[4] for r_ in trunk[:6]), max(r_[1] + r_[3] for r_ in trunk[:6])
     shade(b, 0, lambda p: lerp(c3, lerp(c2, c1, smooth(.55, .95, (p[2] - lo) / (hi - lo))), smooth(.02, .38, (p[2] - lo) / (hi - lo))))
     hf = HeadF(q); v0 = len(b.V); b.use("skin", 1.); b.loft(hf.rings(head_rows, n=2.4), "Head", flip=True); shade(b, v0, lambda p: lerp(c2, c1, smooth(-.03, .07, (hf.R.T @ (p - hf.o))[2])) * lerp(1, snout or .7, smooth(q.headl * .55, q.headl * 1.0, (hf.R.T @ (p - hf.o))[1])))
@@ -115,9 +116,9 @@ def mount(name, q, st, pal, trunk, fr, hr, deco, mats=None, hoof="#2c2522", claw
     # seat: marker bone on the spine where the rider's crotch goes
     i = min(range(len(trunk)), key=lambda j: abs(trunk[j][0] - SEATY)); y, z, hw, u, d, tl = trunk[i]; seat = v(0, y, z + u + .055)
     q.rig.bones.append(("Seat", "Spine", seat, bone((0, 1, 0)), .15)); q.rig.__init__(q.rig.bones)
-    if saddle: parts["saddle"] = tack(q, trunk, W, seat)
-    defs = {**DEFS(*(mats or {}).get("glow", ("#ffcf5a", 1.))), **{k: x for k, x in (mats or {}).items() if k not in ("glow", "eyes")}}; defs.update(cloth=dict(color="#7a2f2c", rough=.95), metal=dict(color="#b9a36a", rough=.4, metal=.6), hide=dict(color="#6b4630", rough=.8))
-    export_creature("mounts", name, q.rig, parts, defs, clips(q, {**st, "mount": True}), q.solve, budget, sharp=36.)
+    if saddle and not wild: parts["saddle"] = tack(q, trunk, W, seat)
+    defs = {**DEFS(*(mats or {}).get("glow", ("#ffcf5a", 1.))), **{k: x for k, x in (mats or {}).items() if k not in ("glow", "eyes")}}; defs.update(cloth=dict(color="#5f3431", rough=.95), metal=dict(color="#b9a36a", rough=.4, metal=.6), hide=dict(color="#6b4630", rough=.8))
+    export_creature(folder, name, q.rig, parts, defs, clips(q, st if wild else {**st, "mount": True}), q.solve, budget, sharp=36.)
 SEATY = .02
 def at_trunk(tr, y):
     tr = sorted(tr[:7], key=lambda r_: r_[0]); ys = [r_[0] for r_ in tr]; return [np.interp(y, ys, [r_[i] for r_ in tr]) for i in range(1, 5)]
@@ -152,7 +153,7 @@ def mane(b, q, n, l, r, col, W, lean=.5, rng=2, spread=.02, start=0., end=1.):
     g = np.random.default_rng(rng); dn = norm(q.hd - q.nb); up = np.cross(v(1, 0, 0), dn)
     for i in range(n): t = lerp(start, end, i / (n - 1)); s = i % 2 * 2 - 1; p = lerp(q.nb + v(0, -.10, .02), q.hd, t) + up * (.10 * (1 - t * .35)) * q.hip / 1.1 + v(s * spread, 0, 0); b.use("skin", col * g.uniform(.8, 1.15)); tuft(b, p, up * .5 + v(s * lean, -.35, 0), l * g.uniform(.8, 1.2), r, W, bend=(s * .25, -.1, -.75))
 def horse():
-    q = Quad(L=1.10, hip=1.22, sho=1.24, wf=.15, wh=.15, fs=(.40, .31, .21), hs=(.37, .33, .30), neck=(.62, 48), head=.52, hang=-38, tail=(.80, -62), hlean=14, flean=0)
+    q = Quad(L=1.10, hip=1.22, sho=1.24, wf=.15, wh=.15, fs=(.24, .43, .26), hs=(.37, .33, .30), neck=(.62, 48), head=.52, hang=-38, tail=(.80, -62), hlean=14, flean=0)
     def deco(b, q, hf, W, WT, c, H, trunk):
         ear_pair(b, hf, (.045, -.02, .07), .15, .032, c[0], .25, -.1); mane(b, q, 17, .24, .050, c[3], W)
         for i in range(3): b.use("skin", c[3]); tuft(b, hf((i - 1) * .02, .0, .085), hf.R @ v((i - 1) * .2, 1, .1), .20, .030, "Head", bend=(0, 0, -.2))
@@ -166,7 +167,7 @@ def antler(b, hf, s, k, mat, col, pal=0):
     g = [(.035, -.02, .07), (.10, -.07, .20), (.22, -.16, .34), (.30, -.16, .54), (.26, -.06, .76)]; P = [hf(0, 0, 0) + v(s * x, f + .0, u) * k for x, f, u in g]; b.use(mat, col); b.tube(P, [.030*k, .026*k, .022*k, .017*k, .002], 5, "Head", up=(0, 1, 0), tip=True)
     for i, d, l in ((1, (.15, 1, .35), .26), (2, (.35, .8, .6), .25), (3, (.9, .25, .5), .24), (3, (-.45, .6, .9), .19)): p = P[i]; d = norm(v(s * d[0], d[1], d[2])); b.tube([p, p + d * l * .55 * k + v(0, 0, .02), p + d * l * k + v(0, 0, .07)], [.018*k, .013*k, .002], 4, "Head", tip=True)
 def elk():
-    q = Quad(L=1.04, hip=1.24, sho=1.32, wf=.14, wh=.13, fs=(.40, .32, .22), hs=(.36, .34, .30), neck=(.58, 50), head=.46, hang=-22, tail=(.16, -50), hlean=16, flean=0)
+    q = Quad(L=1.04, hip=1.24, sho=1.32, wf=.14, wh=.13, fs=(.24, .44, .27), hs=(.36, .34, .30), neck=(.58, 50), head=.46, hang=-22, tail=(.16, -50), hlean=16, flean=0)
     def deco(b, q, hf, W, WT, c, H, trunk):
         ear_pair(b, hf, (.06, -.03, .05), .17, .036, c[0], 1.4, -.5)
         for s in (-1, 1): antler(b, hf, s, 1.15, "skin", hx("#cdb892"))
@@ -175,7 +176,7 @@ def elk():
         for i in range(5): b.use("skin", hx("#efe3c8")); tuft(b, q.tb + v((i - 2) * .05, .02, -.02), ((i - 2) * .2, -1, -.6), .14, .04, WT)
     mount("elk", q, {**HOOFED, "trot": (6., .64), "run": (12., .52), "rock": 9}, ("#6b4a30", "#96704a", "#cbb088", "#3b2a20"), trunk_rows(q, 1.06, wither=1.15), LEGF(.92, 1.05), LEGH(.92, 1.05), deco, head_rows=HOR(.92, .9), jaw_rows=HJAW(.92), eye=(.068, .09, .035, .020), tailr=[.03, .045, .035, .004], colp=.5)
 def glass_stag():
-    q = Quad(L=1.0, hip=1.22, sho=1.28, wf=.13, wh=.12, fs=(.40, .32, .22), hs=(.36, .34, .30), neck=(.62, 58), head=.42, hang=-24, tail=(.22, -30), hlean=17, flean=0)
+    q = Quad(L=1.0, hip=1.22, sho=1.28, wf=.13, wh=.12, fs=(.24, .44, .27), hs=(.36, .34, .30), neck=(.62, 58), head=.42, hang=-24, tail=(.22, -30), hlean=17, flean=0)
     def deco(b, q, hf, W, WT, c, H, trunk):
         ear_pair(b, hf, (.055, -.03, .05), .16, .028, c[1], 1.3, -.5); g = np.random.default_rng(5)
         for s in (-1, 1): antler(b, hf, s, 1.05, "glow", 1.)
@@ -187,7 +188,7 @@ def glass_stag():
         for f in FEET: F, sd, top, l1, l2, l3, foot, ank = q.leg[f]; b.use("glow"); b.crystal(ank + v(0, -.02, .0), (0, -.8, .8), .10, .016, 4, f"{F}Foot.{sd}")
     mount("glass_stag", q, {**HOOFED, "trot": (6., .66), "run": (12., .54), "base": dict(nk=v(0, 0, 0), hd=v(0, 2, 0))}, ("#8fb6c9", "#c4dde6", "#e6f1f2", "#5a7c98"), trunk_rows(q, .95, belly=.88), LEGF(.82, .95), LEGH(.82, .95), deco, mats=dict(glow=("#7fe9ff", 1.1), eyes=1, skin=dict(color="#ffffff", rough=.18, metal=.25)), head_rows=HOR(.84, .85), jaw_rows=HJAW(.84), eye=(.062, .085, .03, .018), hoof="#4f7f96", colp=.62, gain=.95)
 def ram():
-    q = Quad(L=.92, hip=.98, sho=1.04, wf=.17, wh=.16, fs=(.40, .32, .22), hs=(.37, .34, .29), neck=(.34, 34), head=.42, hang=-36, tail=(.16, -60), hlean=15, flean=0)
+    q = Quad(L=.92, hip=.98, sho=1.04, wf=.17, wh=.16, fs=(.24, .44, .27), hs=(.37, .34, .29), neck=(.34, 34), head=.42, hang=-36, tail=(.16, -60), hlean=15, flean=0)
     def deco(b, q, hf, W, WT, c, H, trunk):
         ear_pair(b, hf, (.07, -.02, .0), .13, .03, c[3] * 1.6, 2., -.6); g = np.random.default_rng(6)
         for s in (-1, 1):
@@ -228,6 +229,20 @@ def strider_lizard():
             b.use("skin", hx("#e8dccb")); [b.tube([hf(s * (.058 - j * .006), .14 + j * .055, -.022), hf(s * (.058 - j * .006), .145 + j * .055, -.055)], [.009, .001], 4, "Head", tip=True) for j in range(4)]
     liz = [(-.08, .0, .060, .06, .065), (.0, .01, .090, .070, .060), (.09, .014, .085, .060, .040), (.18, .0, .066, .040, .030), (.29, -.006, .050, .032, .024), (.375, -.008, .034, .022, .018), (.40, -.008, .018, .012, .012)]
     mount("strider_lizard", q, {**HOOFED, "kind": "lizard", "walk": (1.7, 1.0), "trot": (6., .52), "run": (12., .44), "flex": 10, "rock": 5, "wag": 14, "jaw": 26, "rst": .24, "gw": dict(lift=.16) if False else {}, "base": dict(nk=v(0, 2, 0), hd=v(0, 0, 0))}, ("#3f5a44", "#6f8a52", "#d0bd86", "#2a3a30"), trunk_rows(q, 1.02, belly=.82, nw=.95, nd=.85), LEGF(1.15, 1.05), LEGH(1.2, 1.1), deco, mats=dict(glow=("#ffb52e", .9), eyes=1), hoof=None, claws="#2a2a22", head_rows=liz, jaw_rows=[(.02, -.055, .07, .015, .030), (.13, -.040, .060, .012, .026), (.26, -.034, .044, .010, .020), (.37, -.030, .026, .008, .012)], eye=(.078, .085, .038, .018), tailr=[.12, .115, .095, .072, .045, .004], colp=.75, paw=1.45, snout=.95)
-ALL = dict(spitter=spitter, wolf=wolf, rime_wolf=rime_wolf, cinder_hound=cinder_hound, elk=elk, horse=horse, strider_lizard=strider_lizard, ram=ram, ember_cat=ember_cat, glass_stag=glass_stag)
+def old_antler():
+    """the Gloamwood's oldest stag, come at a strider's call: an elk grown grey, its crown hung with moss and lit by storm"""
+    q = Quad(L=1.10, hip=1.30, sho=1.40, wf=.15, wh=.14, fs=(.24, .44, .27), hs=(.36, .34, .30), neck=(.60, 52), head=.48, hang=-22, tail=(.16, -50), hlean=16, flean=0)
+    def deco(b, q, hf, W, WT, c, H, trunk):
+        ear_pair(b, hf, (.06, -.03, .05), .17, .036, c[0], 1.4, -.5); g = np.random.default_rng(9)
+        for s_ in (-1, 1):
+            antler(b, hf, s_, 1.55, "skin", hx("#d9cfb6"))
+            for i, (x, f, u) in enumerate(((.10, -.07, .20), (.22, -.16, .34), (.30, -.16, .54), (.26, -.06, .76))): p = hf(0, 0, 0) + v(s_ * x, f, u) * 1.55; b.use("skin", hx("#6f7f45") * g.uniform(.8, 1.1)); tuft(b, p, (s_ * .1, -.1, -1), .14 + .05 * i, .028, "Head", bend=(0, 0, 0))
+            for x, f, u in ((.22, -.16, .34), (.26, -.06, .76)): b.use("glow"); b.rock(hf(0, 0, 0) + v(s_ * x, f, u) * 1.55, I3, (.04, .04, .04), 1, "Head", seg=5, rings=2, jit=0)
+        mane(b, q, 22, .26, .070, c[3] * 1.3, W, lean=.9, spread=.06)
+        for i in range(14): t = i / 13; b.use("skin", c[3] * g.uniform(1.1, 1.6)); n = norm(q.hd - q.nb); p = lerp(q.nb + v(0, .06, -.10), q.hd, t * .85) - np.cross(v(1, 0, 0), n) * .09 + v((i % 3 - 1) * .05, 0, 0); tuft(b, p, (0, .1, -1), .30, .06, W, bend=(0, -.2, 0))
+        for i in range(5): b.use("skin", hx("#efe3c8")); tuft(b, q.tb + v((i - 2) * .05, .02, -.02), ((i - 2) * .2, -1, -.6), .14, .04, WT)
+    mount("old_antler", q, {**HOOFED, "trot": (6.5, .66), "run": (12., .54), "rock": 9, "hits": (.50, .60, .60), "howl": "howl", "jaw": 20}, ("#6e6a5c", "#9a9682", "#cdc6ae", "#3d3a32"), trunk_rows(q, 1.10, wither=1.2), LEGF(.95, 1.08), LEGH(.95, 1.08), deco,
+          head_rows=HOR(.95, .9), jaw_rows=HJAW(.95), eye=(.068, .09, .035, .020), tailr=[.03, .045, .035, .004], colp=.5, mats={"glow": ("#9fd8ff", 1.)}, folder="enemies", wild=True, budget=4000)
+ALL = dict(old_antler=old_antler, spitter=spitter, wolf=wolf, rime_wolf=rime_wolf, cinder_hound=cinder_hound, elk=elk, horse=horse, strider_lizard=strider_lizard, ram=ram, ember_cat=ember_cat, glass_stag=glass_stag)
 if __name__ == "__main__":
     for n in (sys.argv[sys.argv.index("--") + 1:] if "--" in sys.argv else ALL): bl.reset(); ALL[n]()

@@ -78,3 +78,18 @@ static func tint(n: Node, slot: String, color: Color, energy := -1.0) -> void:
 				src.emission = color
 				if energy >= 0.0:
 					src.emission_energy_multiplier = energy
+
+## Seat a humanoid on a mount: the rider follows the mount's "Seat" bone with the hips in the saddle. Play ride_idle / ride_run on
+## the rider. Returns the attachment; free it (after moving the rider out) to dismount.
+static func ride(rider: Node3D, mount: Node3D) -> BoneAttachment3D:
+	var sk := skeleton(mount)
+	var at := BoneAttachment3D.new()
+	at.bone_name = "Seat"
+	sk.add_child(at)
+	if rider.get_parent():
+		rider.get_parent().remove_child(rider)
+	at.add_child(rider)
+	var upright := sk.get_bone_global_rest(sk.find_bone("Seat")).basis.orthonormalized().inverse()
+	var hips := 0.96 * skeleton(rider).motion_scale
+	rider.transform = Transform3D(upright, upright * Vector3(0, -hips, 0))
+	return at

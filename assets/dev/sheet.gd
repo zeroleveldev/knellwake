@@ -1,6 +1,6 @@
 extends Node3D
 ## Contact sheet. Environment: MODEL "characters/human", ANIMS "a,b,c", COLS 8, YAW 35, ARMOR, HAIR, WR/WL weapon paths,
-## TIMES "0,0.5" (fractions) to override even spacing, SIZE cell metres, LIFT camera target height.
+## RIDER "characters/elf" seats someone on each mount. TIMES "0,0.5" (fractions) to override even spacing, SIZE cell metres, LIFT camera target height.
 func env(k: String, d: String) -> String:
 	return OS.get_environment(k) if OS.has_environment(k) else d
 
@@ -67,6 +67,15 @@ func _ready() -> void:
 						f = float(env("TIMES", "").split(",")[c])
 					p.seek(f * p.get_animation(full).length, true)
 					p.pause()
+				if env("RIDER", "") != "":
+					var who := AssetKit.spawn(env("RIDER", ""))
+					AssetKit.dress(who, "medium", 0)
+					AssetKit.ride(who, n)
+					var rp := AssetKit.player(who)
+					var clip := "ride_idle" if an in ["idle", "walk"] else "ride_run"
+					rp.play(clip)
+					rp.seek(float(c) / maxi(cols - 1, 1) * rp.get_animation(clip).length, true)
+					rp.pause()
 			r += 1
 	var l := DirectionalLight3D.new()
 	l.rotation_degrees = Vector3(-50, 150, 0)

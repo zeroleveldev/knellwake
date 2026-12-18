@@ -9,7 +9,8 @@ class Foe:
         """pal: slot -> sRGB hex. Any slot name may be used in b.use(); 'metal*' slots are shiny and 'glow' emits."""
         s.S, s.H, s.pal, s.g = S, H, pal, np.random.default_rng(seed); s.b = body(S, style) if style else MB(); s.R = None
         if H: h, s.R = head(H, **(head_kw or {})); s.b.merge(h)
-    def finish(s, folder, name, budget, sharp=38., ao=.65, dist=.25, edge=.6, noise=.05, grad=(0, .5, .8), glow=1.2, rough=.85, metal=.55, mrough=.42, post=None, gain=1.25, sat=.68):
+    def finish(s, folder, name, budget, sharp=38., ao=.65, dist=.25, edge=.6, noise=.05, grad=(0, .5, .8), glow=1.2, rough=.85, metal=.55, mrough=.42, post=None, gain=1.25, sat=.68, scale=1., clips=None):
+        """scale: world size of the finished model. clips: a kw.clips_boss builder; its clips ship inside the GLB and win over the shared ones."""
         b = s.b; b.fix_closed(); cut = b.cull(.05); nm, M = [], []
         for i, m in enumerate(b.M):
             n = b.mats[m]; k = "glow" if n == "glow" else "metal" if n.startswith("metal") else "skin"
@@ -22,8 +23,25 @@ class Foe:
                 for i in f: b.S[i] = np.ones(3)
         if post: post(b)
         g = s.pal.get("glow", "#ffffff"); defs = {"skin": {**MATS["skin"], "rough": rough}, "metal": {**MATS["metal"], "metal": metal, "rough": mrough}, "glow": dict(color=g, emit=g, rough=.4, strength=glow)}
-        arm = bl.armature(bl.rig_bones(s.S.rig)); b.build("body", {k: defs[k] for k in nm}, arm, sharp=sharp); t = b.tris(); print(folder, name, "tris", t, "culled", cut); assert t <= budget, (name, t)
-        p = f"{bl.ASSETS}/{folder}/{name}.glb"; bl.export(p); bl.write_import(p)
+        rig = scaled(s.S.rig, scale); b.V = [p * scale for p in b.V]; arm = bl.armature(bl.rig_bones(rig)); b.build("body", {k: defs[k] for k in nm}, arm, sharp=sharp); t = b.tris(); print(folder, name, "tris", t, "culled", cut); assert t <= budget, (name, t)
+        p = f"{bl.ASSETS}/{folder}/{name}.glb"
+        if clips: embed(clips, name, s.S.rig, rig, arm, scale)
+        bl.export(p, anims=bool(clips)); bl.write_import(p)
+def scaled(rig, k):
+    import copy
+    r = copy.copy(rig); r.P = {b: p * k for b, p in rig.P.items()}; r.off = {b: p * k for b, p in rig.off.items()}; r.len = {b: l * k for b, l in rig.len.items()}; return r
+def embed(make, name, rig, big, arm, k):
+    """Bake a boss's own clips on its own proportions. Hips tracks stay in human units: Skeleton3D.motion_scale brings them to size."""
+    from .creature import write_timing
+    reg = make(); n = 0
+    for c in reg.values():
+        if c.speed: c.speed *= k * rig.leg
+        T, q, hips, _ = c.bake(rig)
+        if "turn" in c.extra:     # whole-body spin on the Root bone: (start, end, turns), clockwise positive, ends where it began
+            t0, t1, N = c.extra.pop("turn"); u = np.clip((T - t0) / (t1 - t0), 0, 1); q["Root"] = np.array([m2q(rz(-360 * N * (.75 * x + .25 * smooth(0, 1, x))) @ rig.R["Root"]) for x in u])
+            for i in range(1, len(T)): q["Root"][i] *= -1 if q["Root"][i] @ q["Root"][i-1] < 0 else 1
+        n += bl.action(arm, c.name, T, q, {"Hips": (hips / rig.leg) @ rig.R["Root"], "Root": np.zeros((len(T), 3))}, big.Rl, {"Hips": big.off["Hips"], "Root": big.off["Root"]}, tol=.3)
+    write_timing(name, reg); print(name, len(reg), "clips", n, "keys")
 def twig(b, p, d, l, r, w, g, depth=1, mat="bark", col=.8, bend=.35, tip=True):
     """crooked branch with side shoots"""
     d = norm(d); P = [np.asarray(p, float) - d * r * 1.2]; e = d

@@ -88,13 +88,14 @@ class MB:
             for j in range(nv): s.face((L[j][1], L[j][0], L[j+1][0], L[j+1][1])[::-1], rc); s.face((Rr[j][0], Rr[j][1], Rr[j+1][1], Rr[j+1][0])[::-1], rc)
         if flip_: s.F[f0:] = [f[::-1] for f in s.F[f0:]]
         return O, I
-    def block(s, c, R, size, bev=.2, w=None, taper=(1, 1), n=1):
+    def block(s, c, R, size, bev=.2, w=None, taper=(1, 1), n=1, lite=False):
         """Bevelled box: 8-sided prism with chamfered ends. R columns = local axes, size = full extents."""
         hx, hy, hz = np.asarray(size, float) / 2; b = min(hx, hy) * bev * 2; bz = min(b, hz * .6); c = np.asarray(c, float); R = np.asarray(R, float)
         def r(z, k, tx, ty):
             x, y = hx * k * tx, hy * k * ty; e = b
             x0, y0 = max(x - e, x * .2), max(y - e, y * .2)
             return np.array([(x, -y0, z), (x, y0, z), (x0, y, z), (-x0, y, z), (-x, y0, z), (-x, -y0, z), (-x0, -y, z), (x0, -y, z)]) @ R.T + c
+        if lite: return s.loft([r(-hz, 1, 1, 1), r(hz, 1, *taper)], w)
         k = 1 - b / max(hx, hy) * .7
         return s.loft([r(-hz, k, 1, 1), r(-hz + bz, 1, 1, 1), r(hz - bz, 1, *taper), r(hz, k, *taper)], w)
     def rock(s, c, R, size, seed=0, w=None, seg=7, rings=4, jit=.18, facet=True):
